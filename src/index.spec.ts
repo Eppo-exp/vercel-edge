@@ -1,7 +1,3 @@
-/**
- * @jest-environment jsdom
- */
-
 import { Flag, VariationType, HybridConfigurationStore } from '@eppo/js-client-sdk-common';
 import { createClient } from '@vercel/edge-config';
 import * as md5 from 'md5';
