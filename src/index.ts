@@ -1,9 +1,11 @@
 import {
+  IAssignmentDetails,
   IAssignmentLogger,
   validation,
-  IEppoClient,
   EppoClient,
+  EppoClientParameters,
   FlagConfigurationRequestParameters,
+  FormatEnum,
   MemoryOnlyConfigurationStore,
   Flag,
   HybridConfigurationStore,
@@ -14,11 +16,17 @@ import { sdkName, sdkVersion } from './sdk-data';
 import VercelAsyncStore from './vercel-async-store';
 
 export {
+  IAssignmentDetails,
   IAssignmentLogger,
   IAssignmentEvent,
-  IEppoClient,
   IAsyncStore,
 } from '@eppo/js-client-sdk-common';
+
+/**
+ * The client that `init` and `getInstance` return.
+ * @public
+ */
+export type IEppoClient = EppoClient;
 
 /**
  * Configuration used for initializing the Eppo client
@@ -83,61 +91,61 @@ export class EppoJSClient extends EppoClient {
   // Ensure that the client is instantiated during class loading.
   // Use an empty memory-only configuration store until the `init` method is called,
   // to avoid serving stale data to the user.
-  public static instance: EppoJSClient = new EppoJSClient(
-    new MemoryOnlyConfigurationStore(),
-    undefined,
-    true,
-  );
+  public static instance: EppoJSClient = new EppoJSClient({
+    flagConfigurationStore: new MemoryOnlyConfigurationStore(),
+  });
   public static initialized = false;
 
-  public getStringAssignment(
+  // Every typed assignment method, and getBanditAction, goes through one of the methods below.
+
+  public getStringAssignmentDetails(
     flagKey: string,
     subjectKey: string,
     subjectAttributes: Record<string, string | number | boolean>,
     defaultValue: string,
-  ): string {
+  ): IAssignmentDetails<string> {
     EppoJSClient.getAssignmentInitializationCheck();
-    return super.getStringAssignment(flagKey, subjectKey, subjectAttributes, defaultValue);
+    return super.getStringAssignmentDetails(flagKey, subjectKey, subjectAttributes, defaultValue);
   }
 
-  public getBoolAssignment(
+  public getBooleanAssignmentDetails(
     flagKey: string,
     subjectKey: string,
     subjectAttributes: Record<string, string | number | boolean>,
     defaultValue: boolean,
-  ): boolean {
+  ): IAssignmentDetails<boolean> {
     EppoJSClient.getAssignmentInitializationCheck();
-    return super.getBoolAssignment(flagKey, subjectKey, subjectAttributes, defaultValue);
+    return super.getBooleanAssignmentDetails(flagKey, subjectKey, subjectAttributes, defaultValue);
   }
 
-  public getIntegerAssignment(
+  public getIntegerAssignmentDetails(
     flagKey: string,
     subjectKey: string,
     subjectAttributes: Record<string, string | number | boolean>,
     defaultValue: number,
-  ): number {
+  ): IAssignmentDetails<number> {
     EppoJSClient.getAssignmentInitializationCheck();
-    return super.getIntegerAssignment(flagKey, subjectKey, subjectAttributes, defaultValue);
+    return super.getIntegerAssignmentDetails(flagKey, subjectKey, subjectAttributes, defaultValue);
   }
 
-  public getNumericAssignment(
+  public getNumericAssignmentDetails(
     flagKey: string,
     subjectKey: string,
     subjectAttributes: Record<string, string | number | boolean>,
     defaultValue: number,
-  ): number {
+  ): IAssignmentDetails<number> {
     EppoJSClient.getAssignmentInitializationCheck();
-    return super.getNumericAssignment(flagKey, subjectKey, subjectAttributes, defaultValue);
+    return super.getNumericAssignmentDetails(flagKey, subjectKey, subjectAttributes, defaultValue);
   }
 
-  public getJSONAssignment(
+  public getJSONAssignmentDetails(
     flagKey: string,
     subjectKey: string,
     subjectAttributes: Record<string, string | number | boolean>,
     defaultValue: object,
-  ): object {
+  ): IAssignmentDetails<object> {
     EppoJSClient.getAssignmentInitializationCheck();
-    return super.getJSONAssignment(flagKey, subjectKey, subjectAttributes, defaultValue);
+    return super.getJSONAssignmentDetails(flagKey, subjectKey, subjectAttributes, defaultValue);
   }
 
   private static getAssignmentInitializationCheck() {
@@ -159,8 +167,14 @@ export async function init(config: IClientConfig): Promise<IEppoClient> {
   return EppoJSClient.instance;
 }
 
-async function initClient(config: IClientConfig) {
+/**
+ * Sets up the shared client.
+ * @returns the store and request parameters for this config. It is undefined only if the store could
+ * not be created and `throwOnFailedInitialization` is false.
+ */
+async function initClient(config: IClientConfig): Promise<EppoClientParameters | undefined> {
   validateConfig(config);
+  let parameters: EppoClientParameters | undefined;
   try {
     // If any existing instances; ensure they are not polling
     if (EppoJSClient.instance) {
@@ -177,10 +191,6 @@ async function initClient(config: IClientConfig) {
       ),
     );
 
-    await configurationStore.init();
-    EppoJSClient.instance.setConfigurationStore(configurationStore);
-    EppoJSClient.instance.useNonExpiringInMemoryAssignmentCache();
-
     const requestConfiguration: FlagConfigurationRequestParameters = {
       apiKey: config.apiKey,
       sdkName,
@@ -190,9 +200,22 @@ async function initClient(config: IClientConfig) {
       numInitialRequestRetries: config.numInitialRequestRetries ?? undefined,
       pollAfterSuccessfulInitialization: false,
       pollAfterFailedInitialization: false,
-      throwOnFailedInitialization: true, // always use true here as underlying instance fetch is surrounded by try/catch
+      throwOnFailedInitialization: true, // prefetchConfig must reject if the request fails
       skipInitialPoll: false,
     };
+
+    parameters = {
+      flagConfigurationStore: configurationStore,
+      configurationRequestParameters: requestConfiguration,
+    };
+
+    // The client uses the store's format to decide whether flags are obfuscated, and the format is
+    // not saved in Edge Config. This SDK always receives obfuscated flags, so set it here. Without
+    // it, every assignment from a saved configuration returns the default value.
+    configurationStore.setFormat(FormatEnum.CLIENT);
+    await configurationStore.init();
+    EppoJSClient.instance.setFlagConfigurationStore(configurationStore);
+    EppoJSClient.instance.useNonExpiringInMemoryAssignmentCache();
 
     EppoJSClient.instance.setLogger(config.assignmentLogger);
     EppoJSClient.instance.setConfigurationRequestParameters(requestConfiguration);
@@ -211,12 +234,18 @@ async function initClient(config: IClientConfig) {
       throw error;
     }
   }
+  return parameters;
 }
 
 export async function prefetchConfig(config: IClientConfig) {
-  await initClient(config);
+  const parameters = await initClient(config);
+  if (!parameters) {
+    throw new Error('Eppo SDK unable to fetch flag configurations because initialization failed');
+  }
 
-  await EppoJSClient.instance.fetchFlagConfigurations();
+  // Fetch with a separate client. If the shared client fetched, and another init or prefetchConfig
+  // call changed its store before the response arrived, the response would go to the wrong store.
+  await new EppoClient(parameters).fetchFlagConfigurations();
 }
 
 function validateConfig(config: IClientConfig) {

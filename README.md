@@ -32,8 +32,7 @@ This SDK is inteded to be used in [Vercel Edge Middleware](https://vercel.com/do
 ```javascript
 import { NextResponse, NextRequest } from 'next/server';
 
-import { init } from './services/eppo-client';
-import { IAssignmentLogger } from '@eppo/js-client-sdk-common';
+import { IAssignmentLogger, init } from '@eppo/vercel-edge-sdk';
 
 const assignmentLogger: IAssignmentLogger = {
   logAssignment(assignment) {
@@ -68,7 +67,7 @@ export async function middleware(request: NextRequest) {
         edgeConfig: process.env.EDGE_CONFIG,
         edgeConfigStoreId: process.env.EDGE_CONFIG_STORE_ID,
         vercelApiToken: process.env.EDGE_CONFIG_TOKEN,
-        vercelFunctionUrl: process.env.VERCEL_FUNCTION_URL // e.g. https://domain/api/eppo-prefetch
+        vercelFunctionUrl: process.env.VERCEL_FUNCTION_URL, // e.g. https://domain/api/eppo-prefetch
         edgeConfigExpirationSeconds: 1000,
       }
     });
@@ -183,7 +182,7 @@ Create a Vercel Function and as in the example above, and create a cron job like
 Every Eppo flag has a return type that is set once on creation in the dashboard. Once a flag is created, assignments in code should be made using the corresponding typed function: 
 
 ```javascript
-getBoolAssignment(...)
+getBooleanAssignment(...)
 getNumericAssignment(...)
 getIntegerAssignment(...)
 getStringAssignment(...)
@@ -197,9 +196,13 @@ getBooleanAssignment: (
   flagKey: string,
   subjectKey: string,
   subjectAttributes: Record<string, any>,
-  defaultValue: string,
+  defaultValue: boolean,
 ) => boolean
-  ```
+```
+
+`getBoolAssignment` still works, but it is deprecated.
+
+Each function also has a `Details` version, for example `getBooleanAssignmentDetails`. It returns the variation and the reason for the assignment.
 
 ## Initialization options
 
@@ -241,6 +244,24 @@ const assignmentLogger: IAssignmentLogger = {
   },
 };
 ```
+
+## Upgrading from 4.x to 5.0
+
+Version 5.0 moves from `@eppo/js-client-sdk-common` 3.0.8 to 5.x. The same configuration gives the same assignments, and a configuration that version 4.x saved in Edge Config still works. Check these points before you upgrade:
+
+- **Assignment events have more fields.** `logAssignment` now also receives `format`, `entityId` and `evaluationDetails`. `evaluationDetails` is a nested object that explains the assignment. If your logger sends the whole event to a table with a fixed schema, add the fields or select the fields that you need. In TypeScript, `format` and `evaluationDetails` are required fields of `IAssignmentEvent`.
+- **Some events are logged that were not logged before.** The SDK remembers only the last assignment of each subject for each flag. If a subject changes to another allocation and then changes back, the SDK logs the assignment again. The SDK also logs an assignment when the variation has a value of the wrong type, although it returns the default value.
+- **`setConfigurationStore` is now `setFlagConfigurationStore`.**
+- **The `EppoJSClient` constructor takes one object**, for example `new EppoJSClient({ flagConfigurationStore })`.
+- **`IAsyncStore.getEntries` is now `IAsyncStore.entries`.**
+- **Custom assignment caches have new methods.** A cache that you give to `useCustomAssignmentCache` must have `has` and `set`, not `hasLoggedAssignment` and `setLastLoggedAssignment`. In JavaScript there is no compile error: with an old cache, the SDK assigns the variation but does not log it.
+- **Deleted flags stop immediately.** When a client gets a new configuration, a flag that is not in it returns the default value. Before, a client that stayed in memory continued to use the deleted flag.
+- **`IEppoClient` is now the type of the client class.** You can still use it as a type, but you cannot write an object that implements it.
+- **SDK keys can select the host.** If your SDK key contains a subdomain, the SDK requests the configuration from `<subdomain>.fscdn.eppo.cloud`. If you allow outgoing requests by host name, allow that host. A custom `baseUrl` still has priority.
+- **`LOG_LEVEL` sets the log level in Node.js.** It must be a [pino level](https://getpino.io/#/docs/api?id=level-string), such as `debug` or `warn`. With another value, such as `verbose`, the SDK does not load in a Vercel Function.
+- **TypeScript 5.6 or later is necessary** if your project sets `skipLibCheck` to `false`.
+
+The client also has bandit, event tracking and override methods from the common library. This SDK does not load bandit models or send tracked events, so `getBanditAction` returns no action and `track` does nothing.
 
 ## Philosophy
 
