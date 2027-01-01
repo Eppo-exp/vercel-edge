@@ -1,6 +1,6 @@
 {
   "name": "@eppo/vercel-edge-sdk",
-  "version": "4.0.4",
+  "version": "5.0.0",
   "description": "Eppo SDK for use in Vercel Edge Middleware",
   "main": "dist/index.js",
   "files": [
