@@ -37,7 +37,7 @@ export default class VercelAsyncStore<T> implements IAsyncStore<T> {
     return lastConfigCreatedAt + this.expirationTimeSeconds * 1000 < Date.now();
   }
 
-  async getEntries(): Promise<Record<string, T>> {
+  async entries(): Promise<Record<string, T>> {
     const configuration = await this.client.get<T>(this.storageKey);
 
     if (!configuration) {

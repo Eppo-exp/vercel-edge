@@ -1,6 +1,4 @@
-import { IAssignmentLogger } from '@eppo/js-client-sdk-common';
-
-import { init, prefetchConfig } from './src/index';
+import { IAssignmentLogger, init, prefetchConfig } from './src/index';
 
 const assignmentLogger: IAssignmentLogger = {
   logAssignment(assignment) {
@@ -30,7 +28,7 @@ async function main() {
     },
   });
 
-  const isEnabled = eppoClient.getBoolAssignment(
+  const isEnabled = eppoClient.getBooleanAssignment(
     'bool-flag',
     '6',
     {

@@ -1,6 +1,6 @@
 {
   "name": "@eppo/vercel-edge-sdk",
-  "version": "4.0.3",
+  "version": "5.0.0",
   "description": "Eppo SDK for use in Vercel Edge Middleware",
   "main": "dist/index.js",
   "files": [
@@ -31,7 +31,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@eppo/js-client-sdk-common": "3.0.8",
+    "@eppo/js-client-sdk-common": "^5.0.3",
     "@opentelemetry/api": "^1.8.0",
     "@vercel/edge-config": "^1.1.1"
   },
@@ -40,23 +40,32 @@
     "@types/node": "^20.19.43",
     "jest": "^30.5.2",
     "@types/jest": "^30.0.0",
-    "ts-jest": "^29.4.15",
-    "jest-environment-jsdom": "^30.5.2",
+    "ts-jest": "^29.4.16",
     "@types/md5": "^2.3.6",
     "md5": "^2.3.0",
     "eslint": "^8.57.1",
-    "@typescript-eslint/eslint-plugin": "^8.74.0",
-    "@typescript-eslint/parser": "^8.74.0",
-    "eslint-config-prettier": "^10.1.9",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-promise": "^7.3.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "ts-node": "^10.9.2",
     "ts-loader": "^9.6.2",
     "terser-webpack-plugin": "^5.6.1",
-    "webpack": "^5.113.0",
+    "webpack": "^5.114.4",
     "webpack-cli": "~7.2.3",
     "testdouble": "^3.23.0"
+  },
+  "resolutions": {
+    "**/@jest/reporters/glob": "^15.0.14",
+    "**/jest-config/glob": "^15.0.14",
+    "**/jest-runtime/glob": "^15.0.14",
+    "**/test-exclude/glob": "^15.0.14",
+    "**/test-exclude/minimatch": "^11.0.25"
+  },
+  "resolutionRationales": {
+    "glob, minimatch": "jest 30 and test-exclude 7 require versions with advisories. Dev only. Remove when they accept glob 15.0.14 and minimatch 11.0.25."
   }
 }
